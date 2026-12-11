@@ -271,7 +271,28 @@ function analyze(raw,filename){
  }
  if(blocks.auto){
   const b=blocks.auto;
-  const pip=get(b,'(?:Personal injury protection medical|Personal injury\\s*\\nProtection Medical|PIP medical|Limit options)\\b');
+  function pipMedicalValue(){
+   for(const text of [b.details.join('\n'),b.summary.join('\n')]){
+    const lines=text.split('\n').map(x=>x.trim()).filter(Boolean);
+    // Summary tables can wrap the label and its value onto the same two rows.
+    for(let i=0;i<lines.length;i++){
+     let value=null,j=i+1;
+     const full=/^(?:Personal injury protection medical|PIP medical|Limit options)\b[ \t:]*(.*)$/i.exec(lines[i]);
+     const split=/^Personal injury\b[ \t:]*(.*)$/i.exec(lines[i]);
+     if(full)value=full[1];
+     else if(split&&/^Protection Medical\b/i.test(lines[i+1]||'')){
+      value=[split[1],lines[i+1].replace(/^Protection Medical\b[ \t:]*/i,'')].filter(Boolean).join(' ');j=i+2;
+     }
+     if(value==null)continue;
+     if(!value&&/^(?:Opt\.?|Option)\s*\d\b/i.test(lines[j]||''))value=lines[j++];
+     // Only Medicaid/deductible continuation belongs to this row, never the next coverage.
+     if(/^\(?Medicaid\b/i.test(lines[j]||''))value+=' '+lines[j];
+     if(value&&/\b(?:Opt\.?|Option)\s*\d\b/i.test(value))return value.trim();
+    }
+   }
+   return get(b,'(?:Personal injury protection medical|Personal injury\\s*\\nProtection Medical|PIP medical|Limit options)\\b');
+  }
+  const pip=pipMedicalValue();
   const opt5=pip!=null&&/\b(?:Opt\.?|Option)\s*5\b/i.test(pip);
   add('Auto Coverage','PIP Medical','Medicaid (Option 5)',pip,pip==null?null:opt5&&/\bMedicaid\b/i.test(pip));
   if(blocks.home){
